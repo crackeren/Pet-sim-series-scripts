@@ -1,0 +1,1255 @@
+-- === PARCA A BAS ===
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local localPlayer = Players.LocalPlayer
+local parentGui = (gethui and gethui()) or localPlayer:FindFirstChildOfClass("PlayerGui") or CoreGui
+
+local eski = parentGui:FindFirstChild("PSWorldHub")
+if eski then
+	eski:Destroy()
+end
+
+local remotes = workspace:WaitForChild("__REMOTES")
+local gameRemotes = remotes:WaitForChild("Game")
+local shopRemote = gameRemotes:WaitForChild("Shop")
+local coinsRemote = gameRemotes:WaitForChild("Coins")
+local goldenRemote = gameRemotes:FindFirstChild("Golden Pets")
+local rainbowRemote = gameRemotes:FindFirstChild("Rainbow Pets")
+local dmRemote = gameRemotes:FindFirstChild("Dark Matter Pets")
+local statsRemote = remotes:WaitForChild("Core"):WaitForChild("Get Other Stats")
+local coinsFolder = workspace:WaitForChild("__THINGS"):WaitForChild("Coins")
+
+local WINTER_YUMURTALAR = {
+	"Christmas Tier 1",
+	"Christmas Tier 2",
+	"Christmas Tier 3",
+	"Christmas Tier 4",
+}
+
+local DUNYA_TP = {
+	winter = {
+		{ ad = "Winter Spawn", pos = Vector3.new(-2446.4, 149.5, -1578.7) },
+		{ ad = "Winter Orta", pos = Vector3.new(-2537.0, 148.3, -1624.1) },
+	},
+	world = {
+		{ ad = "Spawn", pos = Vector3.new(526, -33.3, 909) },
+		{ ad = "Egg Shop", pos = Vector3.new(647.35, -30.6, 890.23) },
+		{ ad = "25K Area", pos = Vector3.new(13, -34, 885) },
+		{ ad = "400K Area", pos = Vector3.new(-364, -34, 885) },
+		{ ad = "2.5M Area", pos = Vector3.new(-760, -34, 885) },
+		{ ad = "20M Area", pos = Vector3.new(-1160, -34, 885) },
+		{ ad = "500M Area", pos = Vector3.new(-1500, -34, 885) },
+		{ ad = "Rocket", pos = Vector3.new(-1828, -34, 897) },
+	},
+	moon = {
+		{ ad = "Moon Spawn", pos = Vector3.new(514.3, 148.3, -1771.2) },
+		{ ad = "Moon Shop", pos = Vector3.new(616, 149, -1720) },
+		{ ad = "Moon Area 2", pos = Vector3.new(124.8, 148, -1718) },
+		{ ad = "Candy Land", pos = Vector3.new(13.7, 148, -1449.8) },
+		{ ad = "Cyborg Land", pos = Vector3.new(-283.5, 148, -1704.4) },
+	},
+}
+
+local WALK_KADEMELER = { 16, 30, 80 }
+local JUMP_KADEMELER = { 50, 150, 400 }
+
+local TEMA = {
+	bg = Color3.fromRGB(16, 18, 24),
+	kart = Color3.fromRGB(24, 27, 36),
+	girdi = Color3.fromRGB(32, 36, 48),
+	kenar = Color3.fromRGB(52, 58, 76),
+	vurgu = Color3.fromRGB(56, 132, 244),
+	winter = Color3.fromRGB(42, 157, 184),
+	moon = Color3.fromRGB(132, 92, 214),
+	acik = Color3.fromRGB(34, 168, 96),
+	kapali = Color3.fromRGB(186, 54, 62),
+	yazi = Color3.fromRGB(240, 244, 252),
+	ikincil = Color3.fromRGB(156, 166, 186),
+}
+
+local TAM_BOYUT = UDim2.fromOffset(244, 294)
+local MINI_BOYUT = UDim2.fromOffset(244, 32)
+local connections = {}
+
+local state = {
+	sekme = "winter",
+	kucuk = false,
+	winter = { seciliIdx = 4, ucluAlim = false },
+	shop = {
+		calisiyor = false,
+		oturum = 0,
+		bekleme = 0.08,
+		maxAdet = 35,
+		deneme = 0,
+		hata = 0,
+		aktifKaynak = "winter",
+		kategori = "Eggs",
+		urun = "Tier 16",
+		ucluAlim = false,
+	},
+	farm = {
+		calisiyor = false,
+		oturum = 0,
+		aktifDunya = nil,
+		gecikme = 0.08,
+		petYenileSuresi = 8,
+		dunyalar = {
+			winter = {
+				min = 1, max = 0, buyukCan = false,
+				minY = 120, maxY = 200,
+				minX = -3500, maxX = -1500,
+				minZ = -2200, maxZ = -1100,
+			},
+			world = { min = 1, max = 20e6, buyukCan = false, minY = nil, maxY = 99.9 },
+			moon = { min = 10e4, max = 60e6, buyukCan = false, minY = 100, maxY = nil, minX = -1499.9, maxX = 1200 },
+		},
+	},
+	kizak = { calisiyor = false, oturum = 0, esik = 1e11, gecikme = 0.1, yaklas = false },
+	upgrade = {
+		calisiyor = false, oturum = 0,
+		goldAcik = true, rainbowAcik = true, dmAcik = false,
+		goldEsik = 10, rainbowEsik = 7, dmEsik = 5,
+		aralik = 2.5, yapilan = 0,
+	},
+	hareket = { walkIdx = 1, jumpIdx = 1 },
+}
+-- === PARCA A SON ===
+-- === PARCA B BAS ===
+local function kose(obj, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 7)
+	c.Parent = obj
+end
+
+local function cizgi(obj, renk)
+	local s = Instance.new("UIStroke")
+	s.Color = renk or TEMA.kenar
+	s.Thickness = 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+end
+
+local function satirYap(parent)
+	local r = Instance.new("Frame")
+	r.Size = UDim2.new(0.98, 0, 0, 36)
+	r.BackgroundColor3 = TEMA.satir
+	r.BorderSizePixel = 0
+	r.Parent = parent
+	kose(r, 7)
+	cizgi(r, Color3.fromRGB(45, 45, 56))
+	return r
+end
+
+local function butonYap(parent, text, bg, h)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0.98, 0, 0, h or 36)
+	b.BackgroundColor3 = bg or TEMA.buton
+	b.TextColor3 = TEMA.yazi
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 13
+	b.Text = text
+	b.AutoButtonColor = false
+	b.BorderSizePixel = 0
+	b.Parent = parent
+	kose(b, 7)
+	return b
+end
+
+local function surukleBagla(tutan, tasinan)
+	local surukleniyor, basInput, basPos = false, nil, nil
+	table.insert(connections, tutan.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			surukleniyor = true
+			basInput = input.Position
+			basPos = tasinan.Position
+		end
+	end))
+	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+		if not surukleniyor then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement
+			and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local delta = input.Position - basInput
+		tasinan.Position = UDim2.new(
+			basPos.X.Scale, basPos.X.Offset + delta.X,
+			basPos.Y.Scale, basPos.Y.Offset + delta.Y
+		)
+	end))
+	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			surukleniyor = false
+		end
+	end))
+end
+
+local function pozisyonOku(obj)
+	if obj:IsA("BasePart") then return obj.Position end
+	if obj:IsA("Model") then return obj:GetPivot().Position end
+	return nil
+end
+
+local function saveOku()
+	local ok, stats = pcall(function()
+		return statsRemote:InvokeServer()
+	end)
+	if not ok or type(stats) ~= "table" then return nil end
+	local veri = stats[localPlayer.Name]
+	return veri and veri.Save or nil
+end
+
+local function takiliPetleriOku()
+	local save = saveOku()
+	local petler = save and save.Pets
+	if type(petler) ~= "table" then return nil end
+	local sonuc = {}
+	for i = #petler, 1, -1 do
+		local pet = petler[i]
+		if type(pet) == "table" and pet.e == true then
+			local id, level = tonumber(pet.id), tonumber(pet.l)
+			if id and level then
+				table.insert(sonuc, { id = id, level = level })
+			end
+		end
+	end
+	return sonuc
+end
+
+local function envanterDoluMu()
+	local save = saveOku()
+	local petler = save and save.Pets
+	if type(save) ~= "table" or type(petler) ~= "table" then return false end
+	for _, alan in ipairs({ "MaxPets", "PetStorage", "InventorySize", "Storage" }) do
+		local maks = tonumber(save[alan])
+		if maks and maks > 0 then return #petler >= maks end
+	end
+	return false
+end
+
+local function petKademesi(pet)
+	if pet.dm == true then return "DM" end
+	if pet.r == true then return "RAINBOW" end
+	if pet.g == true then return "GOLD" end
+	return "NORMAL"
+end
+
+local function hareketUygula(char)
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	hum.WalkSpeed = WALK_KADEMELER[state.hareket.walkIdx]
+	hum.UseJumpPower = true
+	hum.JumpPower = JUMP_KADEMELER[state.hareket.jumpIdx]
+end
+
+local function mevcutDunya(pos)
+	if pos.Y > 100 and pos.X <= -1500 then return "Winter" end
+	if pos.Y > 100 then return "Moon" end
+	return "Earth"
+end
+
+local function bolgeyeGit(bolge)
+	local char = localPlayer.Character
+	if not (char and bolge and bolge.pos) then return end
+
+	local suAn = mevcutDunya(char:GetPivot().Position)
+	if bolge.map and bolge.map ~= suAn then
+		local hedefLbl = (suAn == "Winter") and winterDurumLbl or worldsDurumLbl
+		if hedefLbl then
+			hedefLbl.Text = "Once " .. bolge.map .. " haritasina gec"
+		end
+		return
+	end
+
+	char:PivotTo(CFrame.new(bolge.pos))
+end
+
+local function urunNormalizeEt(kategori, girdi)
+	local temiz = tostring(girdi or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if temiz == "" then return kategori == "Eggs" and "Tier 16" or "Golden" end
+	if kategori == "Presents" and temiz:lower() == "golden" then return "Golden" end
+	if temiz:match("^%d+$") then return "Tier " .. temiz end
+	return temiz
+end
+
+local function satinAlCagir(kategori, urun, ucluAlim)
+	return pcall(function()
+		if kategori == "Eggs" then
+			return shopRemote:InvokeServer("Buy", "Eggs", urun, ucluAlim)
+		end
+		return shopRemote:InvokeServer("Buy", "Presents", urun)
+	end)
+end
+
+local function paketYukselt(remote, paketIdleri)
+	if not remote or #paketIdleri == 0 then return false end
+	local ok, res = pcall(function() return remote:InvokeServer(paketIdleri) end)
+	if ok and res ~= false and res ~= nil then return true end
+	local ok2, res2 = pcall(function() return remote:InvokeServer(paketIdleri[1]) end)
+	return ok2 and res2 ~= false and res2 ~= nil
+end
+-- === PARCA B SON ===
+-- === PARCA C BAS ===
+local RunService = game:GetService("RunService")
+
+local sg = Instance.new("ScreenGui")
+sg.Name = "PSWorldHub"
+sg.ResetOnSpawn = false
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+sg.Parent = parentGui
+
+local C = {
+	bg = Color3.fromRGB(15, 16, 20),
+	header = Color3.fromRGB(20, 22, 27),
+	card = Color3.fromRGB(24, 26, 32),
+	inputBg = Color3.fromRGB(17, 19, 24),
+	pillOff = Color3.fromRGB(28, 30, 37),
+	pillOn = Color3.fromRGB(240, 242, 247),
+	stroke = Color3.fromRGB(45, 49, 59),
+	text = Color3.fromRGB(241, 243, 248),
+	muted = Color3.fromRGB(145, 152, 166),
+	dark = Color3.fromRGB(15, 16, 20),
+	badgeOff = Color3.fromRGB(35, 38, 46),
+	badgeOn = Color3.fromRGB(34, 164, 98),
+}
+
+local openGuiBtn = Instance.new("TextButton")
+openGuiBtn.Size = UDim2.fromOffset(58, 32)
+openGuiBtn.Position = UDim2.new(0, 12, 0.5, -16)
+openGuiBtn.BackgroundColor3 = C.bg
+openGuiBtn.TextColor3 = C.text
+openGuiBtn.Font = Enum.Font.GothamBold
+openGuiBtn.TextSize = 12
+openGuiBtn.Text = "HUB"
+openGuiBtn.Visible = false
+openGuiBtn.AutoButtonColor = false
+openGuiBtn.Parent = sg
+kose(openGuiBtn, 999)
+cizgi(openGuiBtn, C.stroke)
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.fromOffset(318, 326)
+frame.Position = UDim2.new(0.5, -159, 0.19, 0)
+frame.BackgroundColor3 = C.bg
+frame.ClipsDescendants = true
+frame.BorderSizePixel = 0
+frame.Parent = sg
+kose(frame, 12)
+cizgi(frame, C.stroke)
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 38)
+header.BackgroundColor3 = C.header
+header.BorderSizePixel = 0
+header.Parent = frame
+
+local rgbPalet = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 118)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 196, 61)),
+	ColorSequenceKeypoint.new(0.50, Color3.fromRGB(52, 232, 158)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(64, 169, 255)),
+	ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 118)),
+})
+
+local rgbSerit = Instance.new("Frame")
+rgbSerit.Size = UDim2.new(1, 0, 0, 2)
+rgbSerit.Position = UDim2.fromOffset(0, 38)
+rgbSerit.BackgroundColor3 = Color3.new(1, 1, 1)
+rgbSerit.BorderSizePixel = 0
+rgbSerit.Parent = frame
+
+local rgbGrad = Instance.new("UIGradient")
+rgbGrad.Color = rgbPalet
+rgbGrad.Parent = rgbSerit
+
+local rgbAltSerit = Instance.new("Frame")
+rgbAltSerit.Size = UDim2.new(1, 0, 0, 2)
+rgbAltSerit.Position = UDim2.new(0, 0, 1, -2)
+rgbAltSerit.BackgroundColor3 = Color3.new(1, 1, 1)
+rgbAltSerit.BorderSizePixel = 0
+rgbAltSerit.Parent = frame
+
+local rgbAltGrad = Instance.new("UIGradient")
+rgbAltGrad.Color = rgbPalet
+rgbAltGrad.Parent = rgbAltSerit
+
+local rgbFaz = 0
+table.insert(connections, RunService.RenderStepped:Connect(function(dt)
+	rgbFaz = (rgbFaz + dt * 0.35) % 1
+	local kayma = rgbFaz * 2 - 1
+	rgbGrad.Offset = Vector2.new(kayma, 0)
+	rgbAltGrad.Offset = Vector2.new(-kayma, 0)
+end))
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -68, 1, 0)
+title.Position = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1
+title.TextColor3 = C.text
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Text = "Pet Simulator  >  PS1"
+title.Parent = header
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.fromOffset(24, 24)
+minBtn.Position = UDim2.new(1, -56, 0.5, -12)
+minBtn.BackgroundColor3 = C.pillOff
+minBtn.TextColor3 = C.muted
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 14
+minBtn.Text = "-"
+minBtn.AutoButtonColor = false
+minBtn.Parent = header
+kose(minBtn, 6)
+
+local xBtn = Instance.new("TextButton")
+xBtn.Size = UDim2.fromOffset(24, 24)
+xBtn.Position = UDim2.new(1, -28, 0.5, -12)
+xBtn.BackgroundColor3 = C.pillOff
+xBtn.TextColor3 = C.muted
+xBtn.Font = Enum.Font.GothamBold
+xBtn.TextSize = 12
+xBtn.Text = "X"
+xBtn.AutoButtonColor = false
+xBtn.Parent = header
+kose(xBtn, 6)
+
+local function gizleGui()
+	frame.Visible = false
+	openGuiBtn.Visible = true
+end
+
+local function gosterGui()
+	openGuiBtn.Visible = false
+	frame.Visible = true
+end
+
+table.insert(connections, minBtn.Activated:Connect(gizleGui))
+table.insert(connections, openGuiBtn.Activated:Connect(gosterGui))
+table.insert(connections, xBtn.Activated:Connect(function()
+	if _G.PSWorldHub_Durdur then pcall(_G.PSWorldHub_Durdur) end
+	sg:Destroy()
+end))
+surukleBagla(header, frame)
+surukleBagla(openGuiBtn, openGuiBtn)
+
+local tabBar = Instance.new("Frame")
+tabBar.Size = UDim2.new(1, -20, 0, 28)
+tabBar.Position = UDim2.fromOffset(10, 48)
+tabBar.BackgroundTransparency = 1
+tabBar.Parent = frame
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 6)
+tabLayout.Parent = tabBar
+
+local sayfalar, sekmeButonlari = {}, {}
+local function sekmeSec(secilen)
+	for ad, s in pairs(sayfalar) do s.Visible = (ad == secilen) end
+	for ad, b in pairs(sekmeButonlari) do
+		local aktif = (ad == secilen)
+		b.BackgroundColor3 = aktif and C.pillOn or C.pillOff
+		b.TextColor3 = aktif and C.dark or C.text
+	end
+end
+
+for _, ad in ipairs({ "Winter", "Worlds", "Eggs", "Misc" }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0.25, -5, 1, 0)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 11
+	b.Text = ad
+	b.AutoButtonColor = false
+	b.BorderSizePixel = 0
+	b.Parent = tabBar
+	kose(b, 999)
+	cizgi(b, C.stroke)
+	sekmeButonlari[ad] = b
+
+	local s = Instance.new("ScrollingFrame")
+	s.Size = UDim2.new(1, -20, 1, -92)
+	s.Position = UDim2.fromOffset(10, 82)
+	s.BackgroundTransparency = 1
+	s.BorderSizePixel = 0
+	s.ScrollBarThickness = 2
+	s.CanvasSize = UDim2.fromOffset(0, 0)
+	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	s.Parent = frame
+	sayfalar[ad] = s
+
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 6)
+	l.Parent = s
+
+	table.insert(connections, b.Activated:Connect(function() sekmeSec(ad) end))
+end
+
+local function bolumBasligi(parent, yazi)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -4, 0, 16)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = C.muted
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Text = yazi
+	lbl.Parent = parent
+	return lbl
+end
+
+local function notKarti(parent, baslik, aciklama)
+	local box = Instance.new("Frame")
+	box.Size = UDim2.new(1, -4, 0, 44)
+	box.BackgroundColor3 = C.card
+	box.BorderSizePixel = 0
+	box.Parent = parent
+	kose(box, 8)
+	cizgi(box, C.stroke)
+
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, -16, 0, 16)
+	t.Position = UDim2.fromOffset(10, 5)
+	t.BackgroundTransparency = 1
+	t.TextColor3 = C.text
+	t.Font = Enum.Font.GothamBold
+	t.TextSize = 11
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Text = baslik
+	t.Parent = box
+
+	local d = Instance.new("TextLabel")
+	d.Size = UDim2.new(1, -16, 0, 18)
+	d.Position = UDim2.fromOffset(10, 21)
+	d.BackgroundTransparency = 1
+	d.TextColor3 = C.muted
+	d.Font = Enum.Font.Gotham
+	d.TextSize = 10
+	d.TextXAlignment = Enum.TextXAlignment.Left
+	d.TextTruncate = Enum.TextTruncate.AtEnd
+	d.Text = aciklama
+	d.Parent = box
+	return d
+end
+
+local function sayiSatir(parent, etiket, deger, kutuGenislik)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 34)
+	row.BackgroundColor3 = C.card
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	kose(row, 8)
+	cizgi(row, C.stroke)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -(kutuGenislik or 112) - 22, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = C.muted
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 11
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Text = etiket
+	lbl.Parent = row
+
+	local tb = Instance.new("TextBox")
+	tb.Size = UDim2.fromOffset(kutuGenislik or 112, 22)
+	tb.Position = UDim2.new(1, -(kutuGenislik or 112) - 8, 0.5, -11)
+	tb.BackgroundColor3 = C.inputBg
+	tb.TextColor3 = C.text
+	tb.Font = Enum.Font.GothamBold
+	tb.TextSize = 11
+	tb.ClearTextOnFocus = false
+	tb.Text = tostring(deger)
+	tb.BorderSizePixel = 0
+	tb.Parent = row
+	kose(tb, 6)
+	cizgi(tb, C.stroke)
+	return tb, row
+end
+
+local kartEtiketler = {}
+local function kartSatir(parent, yazi, rozet)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -4, 0, 34)
+	b.BackgroundColor3 = C.card
+	b.Text = ""
+	b.AutoButtonColor = false
+	b.BorderSizePixel = 0
+	b.Parent = parent
+	kose(b, 8)
+	cizgi(b, C.stroke)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -78, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = C.text
+	lbl.Font = Enum.Font.GothamSemibold
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Text = yazi
+	lbl.Parent = b
+
+	local tag = Instance.new("TextLabel")
+	tag.Size = UDim2.fromOffset(60, 20)
+	tag.Position = UDim2.new(1, -68, 0.5, -10)
+	tag.BackgroundColor3 = C.badgeOff
+	tag.TextColor3 = C.muted
+	tag.Font = Enum.Font.GothamBold
+	tag.TextSize = 10
+	tag.Text = rozet or "button"
+	tag.Parent = b
+	kose(tag, 5)
+
+	kartEtiketler[b] = { lbl = lbl, tag = tag }
+	return b
+end
+
+local function kartGuncelle(btn, yazi, acikMi, rozet)
+	local ref = btn and kartEtiketler[btn]
+	if not ref then return end
+	ref.lbl.Text = yazi
+	if rozet then ref.tag.Text = rozet end
+	if acikMi == nil then return end
+	ref.tag.BackgroundColor3 = acikMi and C.badgeOn or C.badgeOff
+	ref.tag.TextColor3 = acikMi and C.text or C.muted
+end
+
+local farmButonlari, filtreKutulari = {}, {}
+local kizakBtn, winterDurumLbl, worldsDurumLbl
+-- === PARCA C SON ===
+-- === PARCA D BAS ===
+local function filtreOku(dunya)
+	local cfg = state.farm.dunyalar[dunya]
+	local kutular = filtreKutulari[dunya]
+	if not kutular then return end
+	cfg.min = math.max(0, tonumber(kutular.min.Text) or cfg.min)
+	local yeniMax = tonumber(kutular.max.Text)
+	if yeniMax ~= nil then
+		cfg.max = yeniMax <= 0 and 0 or math.max(cfg.min, yeniMax)
+	end
+end
+
+local function hedefUygunMu(dunya, coin)
+	if not coin or coin.Parent ~= coinsFolder then return nil end
+	local health = coin:FindFirstChild("Health")
+	if not health or health.Value <= 0 then return nil end
+	local cfg = state.farm.dunyalar[dunya]
+	if health.Value < cfg.min then return nil end
+	if cfg.max > 0 and health.Value > cfg.max then return nil end
+	if cfg.minX or cfg.maxX or cfg.minY or cfg.maxY or cfg.minZ or cfg.maxZ then
+		local pos = pozisyonOku(coin)
+		if not pos then return nil end
+		if cfg.minX and pos.X < cfg.minX then return nil end
+		if cfg.maxX and pos.X > cfg.maxX then return nil end
+		if cfg.minY and pos.Y < cfg.minY then return nil end
+		if cfg.maxY and pos.Y > cfg.maxY then return nil end
+		if cfg.minZ and pos.Z < cfg.minZ then return nil end
+		if cfg.maxZ and pos.Z > cfg.maxZ then return nil end
+	end
+	return health.Value
+end
+
+local function enIyiHedef(dunya)
+	local cfg = state.farm.dunyalar[dunya]
+	local char = localPlayer.Character
+	local kokPos = char and char:GetPivot().Position
+	local secilen, enIyiSkor = nil, nil
+	for _, coin in ipairs(coinsFolder:GetChildren()) do
+		local hp = hedefUygunMu(dunya, coin)
+		if hp then
+			local pos = pozisyonOku(coin)
+			local dist = (kokPos and pos) and (pos - kokPos).Magnitude or math.huge
+			local skor = cfg.buyukCan and hp or -dist
+			if not enIyiSkor or skor > enIyiSkor then
+				enIyiSkor = skor
+				secilen = coin
+			end
+		end
+	end
+	return secilen
+end
+
+local function kizakDurdur()
+	state.kizak.calisiyor = false
+	state.kizak.oturum += 1
+	if kizakFarmBtn then
+		kizakFarmBtn.BackgroundColor3 = TEMA.kapali
+		kizakFarmBtn.Text = "KIZAK: KAPALI"
+	end
+end
+
+local function farmButonlariniYenile()
+	for dunya, btn in pairs(farmButonlari) do
+		local acik = state.farm.calisiyor and state.farm.aktifDunya == dunya
+		btn.BackgroundColor3 = acik and TEMA.acik or TEMA.kapali
+		btn.Text = string.upper(dunya) .. (acik and ": ACIK" or ": KAPALI")
+	end
+end
+
+local function farmDurdur()
+	state.farm.calisiyor = false
+	state.farm.aktifDunya = nil
+	state.farm.oturum += 1
+	farmButonlariniYenile()
+end
+
+local function farmBaslat(dunya)
+	kizakDurdur()
+	filtreOku(dunya)
+	local petler = takiliPetleriOku() or {}
+	if farmBilgiEtiketleri[dunya] then
+		farmBilgiEtiketleri[dunya].Text = string.format("Pet: %d", #petler)
+	end
+	if #petler == 0 then return end
+
+	state.farm.calisiyor = true
+	state.farm.aktifDunya = dunya
+	state.farm.oturum += 1
+	local buOturum = state.farm.oturum
+	local sonYenile = os.clock()
+	farmButonlariniYenile()
+
+	task.spawn(function()
+		while state.farm.calisiyor and state.farm.oturum == buOturum do
+			if os.clock() - sonYenile >= state.farm.petYenileSuresi then
+				local guncel = takiliPetleriOku()
+				if guncel and #guncel > 0 then petler = guncel end
+				sonYenile = os.clock()
+			end
+			local hedef = enIyiHedef(dunya)
+			local lbl = farmBilgiEtiketleri[dunya]
+			if not hedef then
+				if lbl then lbl.Text = string.format("Pet: %d | Hedef yok", #petler) end
+				task.wait(0.25)
+			else
+				if lbl then lbl.Text = string.format("Pet: %d | %s", #petler, hedef.Name) end
+				while state.farm.calisiyor and state.farm.oturum == buOturum and hedefUygunMu(dunya, hedef) do
+					if os.clock() - sonYenile >= state.farm.petYenileSuresi then
+						local guncel = takiliPetleriOku()
+						if guncel and #guncel > 0 then petler = guncel end
+						sonYenile = os.clock()
+					end
+					for _, pet in ipairs(petler) do
+						coinsRemote:FireServer("Mine", hedef.Name, pet.level, pet.id)
+					end
+					task.wait(state.farm.gecikme)
+				end
+			end
+		end
+	end)
+end
+
+local function farmToggle(dunya)
+	if state.farm.calisiyor and state.farm.aktifDunya == dunya then
+		farmDurdur()
+	else
+		farmBaslat(dunya)
+	end
+end
+
+local function kizakBul()
+	local enIyi, enYuksek = nil, 0
+	for _, coin in ipairs(coinsFolder:GetChildren()) do
+		local health = coin:FindFirstChild("Health")
+		local pos = pozisyonOku(coin)
+		if health and pos
+			and pos.X >= -3500 and pos.X <= -1500
+			and pos.Z >= -2200 and pos.Z <= -1100
+			and pos.Y >= 120 and pos.Y <= 200
+			and health.Value >= state.kizak.esik
+			and health.Value > enYuksek then
+			enYuksek = health.Value
+			enIyi = coin
+		end
+	end
+	return enIyi
+end
+
+local function kizakBaslat()
+	farmDurdur()
+	local petler = takiliPetleriOku() or {}
+	farmBilgiEtiketleri.winter.Text = string.format("Kizak | Pet: %d", #petler)
+	if #petler == 0 then return end
+
+	state.kizak.calisiyor = true
+	state.kizak.oturum += 1
+	local buOturum = state.kizak.oturum
+	local sonYenile = os.clock()
+	kizakFarmBtn.BackgroundColor3 = TEMA.acik
+	kizakFarmBtn.Text = "KIZAK: ACIK"
+
+	task.spawn(function()
+		while state.kizak.calisiyor and state.kizak.oturum == buOturum do
+			local hedef = kizakBul()
+			if not hedef then
+				farmBilgiEtiketleri.winter.Text = "Kizak bekleniyor..."
+				task.wait(0.4)
+			else
+				farmBilgiEtiketleri.winter.Text = "Kizak: " .. hedef.Name
+				if state.kizak.yaklas then
+					local pos = pozisyonOku(hedef)
+					if pos then isinlan(pos + Vector3.new(0, 4, 8)) end
+				end
+				while state.kizak.calisiyor and state.kizak.oturum == buOturum do
+					if hedef.Parent ~= coinsFolder then break end
+					local health = hedef:FindFirstChild("Health")
+					if not health or health.Value <= 0 then break end
+					if os.clock() - sonYenile >= state.farm.petYenileSuresi then
+						local guncel = takiliPetleriOku()
+						if guncel and #guncel > 0 then petler = guncel end
+						sonYenile = os.clock()
+					end
+					for _, pet in ipairs(petler) do
+						coinsRemote:FireServer("Mine", hedef.Name, pet.level, pet.id)
+					end
+					task.wait(state.kizak.gecikme)
+				end
+			end
+		end
+	end)
+end
+-- === PARCA D SON ===
+-- === PARCA E BAS ===
+local function canFiltreSatiri(parent, dunya)
+	local cfg = state.farm.dunyalar[dunya]
+	local ad = string.upper(dunya)
+	local minBox = sayiSatir(parent, ad .. " Min Can", cfg.min, 112)
+	local maxBox = sayiSatir(parent, ad .. " Max Can (0=sinirsiz)", cfg.max, 112)
+	filtreKutulari[dunya] = { min = minBox, max = maxBox }
+end
+
+bolumBasligi(sayfalar["Winter"], "Winter Farm")
+canFiltreSatiri(sayfalar["Winter"], "winter")
+local winterFarmBtn = kartSatir(sayfalar["Winter"], "WINTER: KAPALI", "farm")
+farmButonlari.winter = winterFarmBtn
+table.insert(connections, winterFarmBtn.Activated:Connect(function() farmToggle("winter") end))
+
+kizakBtn = kartSatir(sayfalar["Winter"], "KIZAK: KAPALI", "boss")
+table.insert(connections, kizakBtn.Activated:Connect(function()
+	if state.kizak.calisiyor then kizakDurdur() else kizakBaslat() end
+end))
+
+winterDurumLbl = notKarti(
+	sayfalar["Winter"],
+	"Pet Simulator 1 Notu",
+	"Eski surumde hayalet pet cikarsa rejoin at."
+)
+
+bolumBasligi(sayfalar["Winter"], "Winter Konumlar")
+for _, bolge in ipairs(DUNYA_TP.winter) do
+	local b = kartSatir(sayfalar["Winter"], bolge.ad, "tp")
+	table.insert(connections, b.Activated:Connect(function()
+		task.spawn(bolgeyeGit, bolge)
+	end))
+end
+
+bolumBasligi(sayfalar["Worlds"], "World & Moon Farm")
+for _, dunya in ipairs({ "world", "moon" }) do
+	canFiltreSatiri(sayfalar["Worlds"], dunya)
+	local btn = kartSatir(sayfalar["Worlds"], string.upper(dunya) .. ": KAPALI", "farm")
+	farmButonlari[dunya] = btn
+	table.insert(connections, btn.Activated:Connect(function() farmToggle(dunya) end))
+end
+
+worldsDurumLbl = notKarti(sayfalar["Worlds"], "Durum", "Hazir")
+
+bolumBasligi(sayfalar["Worlds"], "Bolgeler")
+for _, dunya in ipairs({ "world", "moon" }) do
+	for _, bolge in ipairs(DUNYA_TP[dunya]) do
+		local b = kartSatir(sayfalar["Worlds"], bolge.ad, dunya)
+		table.insert(connections, b.Activated:Connect(function()
+			task.spawn(bolgeyeGit, bolge)
+		end))
+	end
+end
+
+bolumBasligi(sayfalar["Eggs"], "Winter Eggs")
+local eggRow = satirYap(sayfalar["Eggs"])
+eggRow.Size = UDim2.new(1, -4, 0, 34)
+eggRow.BackgroundColor3 = C.card
+
+local prevEgg = Instance.new("TextButton")
+prevEgg.Size = UDim2.fromOffset(28, 24)
+prevEgg.Position = UDim2.new(0, 5, 0.5, -12)
+prevEgg.BackgroundColor3 = TEMA.kutu
+prevEgg.TextColor3 = C.text
+prevEgg.Font = Enum.Font.GothamBold
+prevEgg.Text = "<"
+prevEgg.Parent = eggRow
+kose(prevEgg, 5)
+
+local eggLbl = Instance.new("TextLabel")
+eggLbl.Size = UDim2.new(1, -70, 1, 0)
+eggLbl.Position = UDim2.fromOffset(35, 0)
+eggLbl.BackgroundTransparency = 1
+eggLbl.TextColor3 = C.text
+eggLbl.Font = Enum.Font.GothamBold
+eggLbl.TextSize = 12
+eggLbl.Text = WINTER_YUMURTALAR[state.winterIdx]
+eggLbl.Parent = eggRow
+
+local nextEgg = Instance.new("TextButton")
+nextEgg.Size = UDim2.fromOffset(28, 24)
+nextEgg.Position = UDim2.new(1, -33, 0.5, -12)
+nextEgg.BackgroundColor3 = TEMA.kutu
+nextEgg.TextColor3 = C.text
+nextEgg.Font = Enum.Font.GothamBold
+nextEgg.Text = ">"
+nextEgg.Parent = eggRow
+kose(nextEgg, 5)
+
+local amtRow = satirYap(sayfalar["Eggs"])
+amtRow.Size = UDim2.new(1, -4, 0, 34)
+amtRow.BackgroundColor3 = C.card
+
+local amtLbl = Instance.new("TextLabel")
+amtLbl.Size = UDim2.new(0.42, 0, 1, 0)
+amtLbl.Position = UDim2.fromOffset(10, 0)
+amtLbl.BackgroundTransparency = 1
+amtLbl.TextColor3 = C.muted
+amtLbl.Font = Enum.Font.GothamBold
+amtLbl.TextSize = 11
+amtLbl.TextXAlignment = Enum.TextXAlignment.Left
+amtLbl.Text = "Amount"
+amtLbl.Parent = amtRow
+
+local amtBox = Instance.new("TextBox")
+amtBox.Size = UDim2.new(0.36, 0, 0, 22)
+amtBox.Position = UDim2.new(0.46, 0, 0.5, -11)
+amtBox.BackgroundColor3 = TEMA.kutu
+amtBox.TextColor3 = C.text
+amtBox.Font = Enum.Font.GothamBold
+amtBox.TextSize = 11
+amtBox.ClearTextOnFocus = false
+amtBox.Text = tostring(state.shop.maxAdet)
+amtBox.Parent = amtRow
+kose(amtBox, 5)
+
+local dropArrow = Instance.new("TextButton")
+dropArrow.Size = UDim2.fromOffset(24, 22)
+dropArrow.Position = UDim2.new(1, -29, 0.5, -11)
+dropArrow.BackgroundColor3 = C.pillOff
+dropArrow.TextColor3 = C.text
+dropArrow.Font = Enum.Font.GothamBold
+dropArrow.TextSize = 11
+dropArrow.Text = "v"
+dropArrow.Parent = amtRow
+kose(dropArrow, 5)
+
+local dropList = Instance.new("ScrollingFrame")
+dropList.Size = UDim2.fromOffset(108, 128)
+dropList.Position = UDim2.new(1, -120, 0, 172)
+dropList.BackgroundColor3 = C.header
+dropList.BorderSizePixel = 0
+dropList.ScrollBarThickness = 2
+dropList.CanvasSize = UDim2.fromOffset(0, 0)
+dropList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+dropList.ZIndex = 20
+dropList.Visible = false
+dropList.Parent = frame
+kose(dropList, 8)
+cizgi(dropList, C.stroke)
+
+local dropLayout = Instance.new("UIListLayout")
+dropLayout.Padding = UDim.new(0, 2)
+dropLayout.Parent = dropList
+
+for _, secenek in ipairs({ "1", "5", "10", "20", "35", "80", "200" }) do
+	local item = Instance.new("TextButton")
+	item.Size = UDim2.new(1, -6, 0, 22)
+	item.BackgroundColor3 = C.card
+	item.TextColor3 = C.text
+	item.Font = Enum.Font.GothamBold
+	item.TextSize = 11
+	item.Text = secenek
+	item.ZIndex = 21
+	item.Parent = dropList
+	kose(item, 4)
+	table.insert(connections, item.Activated:Connect(function()
+		state.shop.maxAdet = tonumber(secenek)
+		amtBox.Text = secenek
+		dropList.Visible = false
+		dropArrow.Text = "v"
+	end))
+end
+
+local winterTripleBtn = kartSatir(sayfalar["Eggs"], "Winter 3lu: KAPALI", "mod")
+local winterEggBtn = kartSatir(sayfalar["Eggs"], "Winter Egg: KAPALI", "egg")
+
+bolumBasligi(sayfalar["Eggs"], "Shop & Pet Upgrade")
+local catBtn = kartSatir(sayfalar["Eggs"], "Kategori: Eggs", "tip")
+local itemBox = sayiSatir(sayfalar["Eggs"], "Urun Adi", state.shop.urun, 128)
+local shopEggBtn = kartSatir(sayfalar["Eggs"], "Shop Egg: KAPALI", "egg")
+local upgradeBtn = kartSatir(sayfalar["Eggs"], "Oto Gold/RB: KAPALI", "auto")
+
+bolumBasligi(sayfalar["Misc"], "Player & Kontrol")
+local walkBtn = kartSatir(sayfalar["Misc"], "Walk: 16", "hiz")
+local jumpBtn = kartSatir(sayfalar["Misc"], "Jump: 50", "zipla")
+local hideMiscBtn = kartSatir(sayfalar["Misc"], "GUI Gizle", "hide")
+local resetMiscBtn = kartSatir(sayfalar["Misc"], "Ayarlari Sifirla", "reset")
+local killMiscBtn = kartSatir(sayfalar["Misc"], "Scripti Kapat", "kill")
+-- === PARCA E SON ===
+-- === PARCA F BAS ===
+local function tavanOku()
+	local n = math.floor(tonumber(capBox.Text) or state.shop.maxAdet)
+	state.shop.maxAdet = math.clamp(n, 1, 500)
+	capBox.Text = tostring(state.shop.maxAdet)
+	return state.shop.maxAdet
+end
+
+local function seriButonlariniYenile()
+	if not state.shop.calisiyor then
+		winterSpamBtn.BackgroundColor3 = TEMA.kapali
+		shopSpamBtn.BackgroundColor3 = TEMA.kapali
+		winterSpamBtn.Text = string.format("Winter (%d): KAPALI", state.shop.maxAdet)
+		shopSpamBtn.Text = "Shop Seri: KAPALI"
+		return
+	end
+	local sayac = string.format("%d/%d", state.shop.deneme, state.shop.maxAdet)
+	if state.shop.aktifKaynak == "winter" then
+		winterSpamBtn.BackgroundColor3 = TEMA.acik
+		winterSpamBtn.Text = "Winter: " .. sayac
+		shopSpamBtn.BackgroundColor3 = TEMA.kapali
+		shopSpamBtn.Text = "Shop Seri: KAPALI"
+	else
+		shopSpamBtn.BackgroundColor3 = TEMA.acik
+		shopSpamBtn.Text = "Shop: " .. sayac
+		winterSpamBtn.BackgroundColor3 = TEMA.kapali
+		winterSpamBtn.Text = string.format("Winter (%d): KAPALI", state.shop.maxAdet)
+	end
+end
+
+local function shopDurdur()
+	state.shop.calisiyor = false
+	state.shop.oturum += 1
+	seriButonlariniYenile()
+end
+
+local function shopBaslat(kaynak)
+	tavanOku()
+	if kaynak == "shop" then
+		state.shop.urun = urunNormalizeEt(state.shop.kategori, itemBox.Text)
+		itemBox.Text = state.shop.urun
+	end
+	state.shop.aktifKaynak = kaynak
+	state.shop.calisiyor = true
+	state.shop.oturum += 1
+	state.shop.deneme = 0
+	state.shop.hata = 0
+	local buOturum = state.shop.oturum
+	local hedefAdet = state.shop.maxAdet
+	seriButonlariniYenile()
+
+	task.spawn(function()
+		while state.shop.calisiyor and state.shop.oturum == buOturum do
+			if state.shop.deneme >= hedefAdet then shopDurdur() break end
+			if state.shop.deneme % 5 == 0 and envanterDoluMu() then shopDurdur() break end
+			local ok, res
+			if kaynak == "winter" then
+				ok, res = satinAlCagir("Eggs", WINTER_YUMURTALAR[state.winter.seciliIdx], state.winter.ucluAlim)
+			else
+				ok, res = satinAlCagir(state.shop.kategori, state.shop.urun, state.shop.ucluAlim)
+			end
+			if state.shop.oturum ~= buOturum then break end
+			state.shop.deneme += 1
+			if not ok or res == false or res == nil then
+				state.shop.hata += 1
+				shopDurdur()
+				break
+			end
+			task.wait(state.shop.bekleme)
+		end
+	end)
+end
+
+local function upgradeDurdur()
+	state.upgrade.calisiyor = false
+	state.upgrade.oturum += 1
+	upgradeBtn.BackgroundColor3 = TEMA.kapali
+	upgradeBtn.Text = string.format("Oto Gold/RB: KAPALI (%d)", state.upgrade.yapilan)
+end
+
+local function adimYukselt(petler, kaynakKademe, esik, remote)
+	if not remote then return 0, 0 end
+	local gruplar = {}
+	for _, pet in ipairs(petler) do
+		if type(pet) == "table" and pet.e ~= true and pet.n ~= nil and pet.id ~= nil then
+			if petKademesi(pet) == kaynakKademe then
+				local anahtar = tostring(pet.n)
+				gruplar[anahtar] = gruplar[anahtar] or {}
+				table.insert(gruplar[anahtar], pet.id)
+			end
+		end
+	end
+	local basarili, ret = 0, 0
+	for _, idListesi in pairs(gruplar) do
+		local i = 1
+		while i + esik - 1 <= #idListesi do
+			local paket = {}
+			for j = i, i + esik - 1 do table.insert(paket, idListesi[j]) end
+			if paketYukselt(remote, paket) then
+				basarili += 1
+			else
+				ret += 1
+				if ret >= 2 then return basarili, ret end
+			end
+			i += esik
+			task.wait(0.15)
+		end
+	end
+	return basarili, ret
+end
+
+local function upgradeBaslat()
+	state.upgrade.calisiyor = true
+	state.upgrade.oturum += 1
+	local buOturum = state.upgrade.oturum
+	local ustUsteRet = 0
+	upgradeBtn.BackgroundColor3 = TEMA.acik
+	upgradeBtn.Text = string.format("Oto Gold/RB: ACIK (%d)", state.upgrade.yapilan)
+
+	task.spawn(function()
+		while state.upgrade.calisiyor and state.upgrade.oturum == buOturum do
+			local save = saveOku()
+			local petler = save and save.Pets
+			if type(petler) == "table" then
+				local turBasari, turRet = 0, 0
+				if state.upgrade.goldAcik then
+					local b, r = adimYukselt(petler, "NORMAL", state.upgrade.goldEsik, goldenRemote)
+					turBasari += b
+					turRet += r
+				end
+				if state.upgrade.rainbowAcik and turRet < 2 then
+					local b, r = adimYukselt(petler, "GOLD", state.upgrade.rainbowEsik, rainbowRemote)
+					turBasari += b
+					turRet += r
+				end
+				if state.upgrade.dmAcik and turRet < 2 then
+					local b, r = adimYukselt(petler, "RAINBOW", state.upgrade.dmEsik, dmRemote)
+					turBasari += b
+					turRet += r
+				end
+				state.upgrade.yapilan += turBasari
+				if turBasari > 0 then
+					ustUsteRet = 0
+				elseif turRet > 0 then
+					ustUsteRet += turRet
+					if ustUsteRet >= 2 then upgradeDurdur() break end
+				end
+			end
+			task.wait(state.upgrade.aralik)
+		end
+	end)
+end
+
+local function sekmeSec(ad)
+	state.sekme = ad
+	for k, frame in pairs(pages) do frame.Visible = (k == ad) end
+	for k, btn in pairs(tabButtons) do
+		if k ~= ad then
+			btn.BackgroundColor3 = TEMA.kart
+		elseif k == "winter" then
+			btn.BackgroundColor3 = TEMA.winter
+		elseif k == "moon" then
+			btn.BackgroundColor3 = TEMA.moon
+		else
+			btn.BackgroundColor3 = TEMA.vurgu
+		end
+	end
+end
+
+local function temizle()
+	shopDurdur()
+	farmDurdur()
+	kizakDurdur()
+	upgradeDurdur()
+	for _, conn in ipairs(connections) do conn:Disconnect() end
+	table.clear(connections)
+	sg:Destroy()
+end
+
+do
+	local surukleniyor, baslangicInput, baslangicPos = false, nil, nil
+	table.insert(connections, header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			surukleniyor = true
+			baslangicInput = input.Position
+			baslangicPos = root.Position
+		end
+	end))
+	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
+		if not surukleniyor then return end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		local delta = input.Position - baslangicInput
+		root.Position = UDim2.new(baslangicPos.X.Scale, baslangicPos.X.Offset + delta.X, baslangicPos.Y.Scale, baslangicPos.Y.Offset + delta.Y)
+	end))
+	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			surukleniyor = false
+		end
+	end))
+end
+
+for ad, btn in pairs(tabButtons) do
+	table.insert(connections, btn.Activated:Connect(function() sekmeSec(ad) end))
+end
+
+table.insert(connections, localPlayer.CharacterAdded:Connect(hareketUygula))
+table.insert(connections, closeBtn.Activated:Connect(temizle))
+table.insert(connections, minBtn.Activated:Connect(function()
+	state.kucuk = not state.kucuk
+	body.Visible = not state.kucuk
+	root.Size = state.kucuk and MINI_BOYUT or TAM_BOYUT
+	minBtn.Text = state.kucuk and "+" or "-"
+end))
+table.insert(connections, winterTripleBtn.Activated:Connect(function()
+	state.winter.ucluAlim = not state.winter.ucluAlim
+	winterTripleBtn.Text = state.winter.ucluAlim and "3lu: ACIK" or "3lu: KAPALI"
+end))
+table.insert(connections, winterSpamBtn.Activated:Connect(function()
+	if state.shop.calisiyor and state.shop.aktifKaynak == "winter" then shopDurdur() else shopBaslat("winter") end
+end))
+table.insert(connections, catBtn.Activated:Connect(function()
+	state.shop.kategori = (state.shop.kategori == "Eggs") and "Presents" or "Eggs"
+	catBtn.Text = "Kategori: " .. state.shop.kategori
+end))
+table.insert(connections, buyOnceBtn.Activated:Connect(function() shopBaslat("shop") end))
+table.insert(connections, shopSpamBtn.Activated:Connect(function()
+	if state.shop.calisiyor and state.shop.aktifKaynak == "shop" then shopDurdur() else shopBaslat("shop") end
+end))
+table.insert(connections, upgradeBtn.Activated:Connect(function()
+	if state.upgrade.calisiyor then upgradeDurdur() else upgradeBaslat() end
+end))
+table.insert(connections, walkBtn.Activated:Connect(function()
+	state.hareket.walkIdx = (state.hareket.walkIdx % #WALK_KADEMELER) + 1
+	walkBtn.Text = "Walk: " .. WALK_KADEMELER[state.hareket.walkIdx]
+	hareketUygula(localPlayer.Character)
+end))
+table.insert(connections, jumpBtn.Activated:Connect(function()
+	state.hareket.jumpIdx = (state.hareket.jumpIdx % #JUMP_KADEMELER) + 1
+	jumpBtn.Text = "Jump: " .. JUMP_KADEMELER[state.hareket.jumpIdx]
+	hareketUygula(localPlayer.Character)
+end))
+
+sekmeSec("winter")
+hareketUygula(localPlayer.Character)
+
+task.spawn(function()
+	while sg.Parent do
+		if state.shop.calisiyor then seriButonlariniYenile() end
+		if state.upgrade.calisiyor then
+			upgradeBtn.Text = string.format("Oto Gold/RB: ACIK (%d)", state.upgrade.yapilan)
+		end
+		task.wait(0.25)
+	end
+end)
+-- === PARCA F SON ===
