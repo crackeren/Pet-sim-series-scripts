@@ -1,1 +1,1 @@
-# Pet-sim-2
+# Pet-sim-series-scripts
