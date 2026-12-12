@@ -1257,11 +1257,11 @@ task.spawn(function()
         end
     end)
 
-    -- Auto Delete Döngüsü (Güç limitinin altındaki petleri siler)
-    -- Auto Delete Döngüsü (Strength [pet.s] Değerine Göre Silme)
+        -- Auto Delete Döngüsü (Temizlik Bitince Otomatik Kendini Kapatır)
     task.spawn(function()
         while sg and sg.Parent do
             if durumlar.autoDelete then
+                local silinenOlduMu = false
                 pcall(function()
                     local net = getNetwork()
                     local rs = game:GetService("ReplicatedStorage")
@@ -1277,6 +1277,8 @@ task.spawn(function()
                                 if type(pet) == "table" and not pet.l and not pet.e then
                                     local guc = tonumber(pet.s) or 0
                                     if guc > 0 and guc < durumlar.silmeGucLimiti and pet.uid then
+                                        silinenOlduMu = true
+                                        delBtn.Text = "Auto Delete: Siliniyor..."
                                         net.Invoke("Delete Pet", tostring(pet.uid))
                                         task.wait(0.15)
                                     end
@@ -1285,6 +1287,13 @@ task.spawn(function()
                         end
                     end
                 end)
+
+                -- Eğer taramada silinecek pet kalmadıysa butonu otomatik kapat
+                if not silinenOlduMu and durumlar.autoDelete then
+                    durumlar.autoDelete = false
+                    delBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 44)
+                    delBtn.Text = "Auto Delete: KAPALI"
+                end
             end
             task.wait(0.8)
         end
